@@ -219,6 +219,17 @@ class FuturesReplayTest(unittest.TestCase):
                     self.assertAlmostEqual(order['funding'], cashflow)
                     self.assertTrue(order['funding_ambiguous'])
 
+    def test_funding_uncertainty_spans_full_five_minute_entry_and_exit_candles(self):
+        bars = [bar(5, 100, 105, 99, 101), bar(15, 105, 111, 100, 110)]
+        events = [self.event(8, '-0.001'), self.event(10, '-0.001'),
+                  self.event(19, '0.001'), self.event(20, '0.001')]
+        order = CandleReplay(bars, market="usdm", funding=events, step=5 * MINUTE)(
+            Decimal(100), Decimal(90), Decimal(110), 5 * MINUTE, 15 * MINUTE,
+            25 * MINUTE, [], [])
+        self.assertTrue(order['funding_ambiguous'])
+        self.assertEqual(order['funding_events'], 2)
+        self.assertAlmostEqual(order['funding'], 0)
+
     def test_funding_excludes_before_fill_after_exit_and_at_data_end(self):
         bars = [bar(2, 104, 108, 99, 101), bar(5, 105, 111, 100, 110)]
         events = [self.event(i, '.001') for i in (0, 1, 6, 20)]

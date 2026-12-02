@@ -1,58 +1,47 @@
 # pantred: The Trading Helping Panel
 
-## Three-candle FVG + ATR algorithm (`only3_withATR`)
+## Three-candle FVG backtest
 
-[Open the published ATR report](https://amrhsnd.github.io/pantred/only3_withATR/).
-This branch extends `no_history` with the following **inclusive** signal rules:
+The report uses Binance USD-M BTCUSDT perpetual **5-minute candles** for both
+signals and simulated fills. It compares ATR off with Wilder ATR periods
+10, 15, 20, 30 and 50 on the same candles.
 
-| Candle 2 / three-candle measurement | Required value |
+| Signal requirement | Value |
 | --- | --- |
-| Body / range | ≥ 80% |
-| Upper wick / range | ≤ 10% |
-| Lower wick / range | ≤ 10% |
-| FVG size / body 2 | ≥ 50% |
-| Range 2 / ATR(x) at candle 2 | ≥ 1.5 |
+| Candle 2 body / range | ≥ 80% |
+| Each candle 2 wick / range | ≤ 10% |
+| FVG width / candle 2 body | ≥ 50% |
+| Candle 2 range / ATR at candle 2, when enabled | ≥ 1.5 |
 
-Range is high − low, body is |close − open|, upper wick is
-high − max(open, close), and lower wick is min(open, close) − low.
-The FVG is the positive gap between candle 1 and candle 3's wicks:
-low 3 − high 1 for a bullish gap, or low 1 − high 3 for a bearish gap.
-Touching or overlapping wicks give no FVG. The earlier range-share threshold
-is replaced by these rules.
+A bullish fair value gap runs from candle 1's high to candle 3's low. The
+report compares buys at the FVG midpoint and at candle 3's low. Both use
+candle 1's low as the stop. Each target
+equals the entry plus **50%, 75%, 100%, 125%, 150%, 175% or 200%** of the full
+gap width. Bearish gaps are excluded
+from this long-only strategy.
 
-The report compares **ATR periods 10, 15, 20, 30 and 50** across the same
-Binance spot/futures 1m, 5m and 15m datasets and Hyperliquid 1m recording.
-ATR uses Wilder's smoothing on the selected market and timeframe. True range
-is max(high − low, |high − previous close|, |low − previous close|).
-The first ATR is the mean of x true ranges; later values are
-(previous ATR × (x − 1) + current TR) / x. The first TR in a contiguous
-segment is high − low. ATR includes candle 2, excludes candle 3 and future
-candles, and needs x candles through candle 2 before a signal is eligible.
-Missing candles restart the warmup. Only ATR uses candles before the pattern.
-
-Existing long order levels remain **entry = close 3, stop = low 1,
-target = high 2**, requiring stop < entry < target. There is no color filter;
-bearish FVG candidates have invalid long levels and are counted as invalid.
-Execution, independent 1,000-unit notional, 10-minute unfilled-order expiry,
-trading fees and funding treatment match the previous report.
-
-Generate the self-contained HTML and summary JSON using the datasets described
-below:
+Orders activate after candle 3 closes. Unfilled entries expire after
+**10 candles** by default, which is 50 minutes on the 5-minute timeframe.
+The simulation includes trading fees and historical funding. It uses a
+stop-first rule for candles that touch both exit levels and flags ambiguous
+entry, exit and funding timing.
 
 ```bash
+python3 scripts/fetch_binance.py --market usdm --timeframes 5m --start 2026-10-24 --end 2026-11-23
 python3 scripts/only3_atr.py
-# Optional subset of the supported ATR periods:
-python3 scripts/only3_atr.py --atr-period 10 20 50
+python3 scripts/only3_atr.py --atr off --target-percent 50 100 200
+python3 scripts/only3_atr.py --atr on --atr-period 10 20 50
+python3 scripts/only3_atr.py --entry-mode third-low
 ```
 
-Outputs are `data/processed/only3-withATR-backtest.html` and
-`only3-withATR-backtest.summary.json`. The shared `--futures-dir`,
-`--binance-dir`, `--database`, `--output` and `--order-expiration` options
-are supported. Publish the HTML as `only3_withATR/index.html` and the summary
-as `only3_withATR/summary.json` on the existing `gh-pages` branch.
-The market, timeframe and ATR selectors, comparison heatmap, order ledger and
-charts work offline. Each order shows its body, wick, FVG and ATR ratios.
-The prior main report and `/no_history/` report remain available.
+The report and its summary are written to
+`data/processed/only3-withATR-backtest.html` and
+`data/processed/only3-withATR-backtest.summary.json`. Use `--futures-dir` to
+select another complete futures export, `--output` to choose another HTML path,
+and `--order-expiration` to set the number of candles before expiry.
+The HTML includes entry, ATR, and target selectors, a side-by-side entry
+comparison for the selected ATR and target, and a chart and ledger for each
+configuration.
 
 Pantred is a market-data research project being developed toward paper trading
 of perpetual futures. Chart-image experiments and Heikin Ashi charts remain
@@ -286,7 +275,7 @@ data/raw/
 Yahoo Finance has interval limitations. Intraday intervals such as `1m`, `5m`,
 `15m`, and `1h` usually only work for recent periods.
 
-## No-history sharp candle backtest
+## Historical no-history sharp candle backtest
 
 This branch implements the three-candle strategy at
 [its own GitHub Pages address](https://amrhsnd.github.io/pantred/no_history/).
@@ -314,7 +303,7 @@ replaces the former degree/history selectors. It compares all three thresholds
 across seven datasets: Binance BTC/USDT perpetual futures and spot at 1m, 5m
 and 15m, plus the October Hyperliquid BTC perpetual recording at 1m.
 
-Build the report after downloading both Binance futures and spot data:
+To reproduce this historical report, use the `no_history` branch and download its Binance futures and spot data:
 
 ```bash
 python3 scripts/market_backtest.py

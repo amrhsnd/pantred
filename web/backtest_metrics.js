@@ -19,8 +19,8 @@
     {key:'pending', label:'Pending orders', unit:'count', direction:'asc', description:'Unfilled orders whose entry expiration extends beyond the data end.'},
     {key:'open', label:'Open positions', unit:'count', direction:'asc', description:'Filled positions without an exit before the data ended; unrealized P&L is excluded.'},
     {key:'invalid', label:'Invalid setups', unit:'count', direction:'asc', description:'Candidate signals skipped because their entry, stop and target levels were invalid.'},
-    {key:'ambiguous', label:'Intrabar ambiguity', unit:'count', direction:'asc', description:'Orders affected by unknown within-minute fill/exit ordering; candle replays only.'},
-    {key:'funding_ambiguous', label:'Funding timing ambiguity', unit:'count', direction:'asc', description:'Orders with funding settlements in a possible entry/exit minute; Binance futures only.'},
+    {key:'ambiguous', label:'Intrabar ambiguity', unit:'count', direction:'asc', description:'Orders affected by unknown fill and exit ordering within a candle.'},
+    {key:'funding_ambiguous', label:'Funding timing ambiguity', unit:'count', direction:'asc', description:'Orders with funding settlements in an entry or exit candle.'},
   ];
   function summarize(run, market) {
     const orders=run.orders, count=status=>orders.filter(o=>o.status===status).length;
@@ -44,12 +44,11 @@
       funding_ambiguous:market==='binance-futures'?orders.filter(o=>o.funding_ambiguous).length:null,
     };
   }
-  function rank(rows, key) {
-    const setting=row=>row.atr_period??row.threshold;
+  function rank(rows, key, setting=row=>row.atr_period??row.threshold) {
     const definition=definitions.find(d=>d.key===key);
     if(!definition)throw new Error('Unknown comparison metric: '+key);
     const eligible=rows.filter(r=>r.closed>0&&r[key]!=null);
-    eligible.sort((a,b)=>a[key]===b[key]?setting(a)-setting(b):
+    eligible.sort((a,b)=>a[key]===b[key]?0:
       (a[key]<b[key]?-1:1)*(definition.direction==='asc'?1:-1));
     const ranks=new Map();
     let previous,position=0;

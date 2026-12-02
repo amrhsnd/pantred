@@ -49,13 +49,17 @@ def preview(data, expiry):
     pieces = ['<p>Choose a setting, then tap an order to see its chart. F marks the fill and X marks the exit.</p>']
     for idx, run in enumerate(data["runs"]):
         orders = run["orders"]
-        net = sum((o["gross"] or 0) - o["fees"] + o.get("funding", 0) for o in orders)
-        filled = sum(o["fill"] is not None for o in orders)
-        setting = (f'ATR({run["atr_period"]}) · range 2 ≥ 1.5 × ATR' if "atr_period" in run
-                   else f'&gt; {run["threshold"]}% range threshold')
-        pieces.append(f'<details {"open" if idx == 0 else ""}><summary><b>{setting}'
-                      f'</b> · net ${net:,.2f}</summary>'
-                      f'<p>{len(orders)} orders · {filled} filled</p>')
+        if "target_percent" in run:
+            atr = "ATR off" if run["atr_period"] is None else f'ATR({run["atr_period"]})'
+            entry = data["entry_modes"][run["entry_mode"]]
+            label = f'<b>{entry} · {atr} · {run["target_percent"]}% target</b>'
+            counts = '' if orders else '<p>No orders for this setting.</p>'
+        else:
+            net = sum((o["gross"] or 0) - o["fees"] + o.get("funding", 0) for o in orders)
+            filled = sum(o["fill"] is not None for o in orders)
+            label = f'<b>&gt; {run["threshold"]}% range threshold</b> · net ${net:,.2f}'
+            counts = f'<p>{len(orders)} orders · {filled} filled</p>'
+        pieces.append(f'<details {"open" if idx == 0 else ""}><summary>{label}</summary>{counts}')
         for number, order in enumerate(orders, 1):
             time = utc(data["bars"][order["i"]][0] + data["bars"][1][0] - data["bars"][0][0])
             pnl = "" if order["pnl"] is None else f' · net ${order["pnl"]:,.2f}'

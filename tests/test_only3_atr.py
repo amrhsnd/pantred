@@ -23,7 +23,9 @@ class Only3AtrTest(unittest.TestCase):
             return {}
         result = backtest_atr(bars, [], [], kwargs.get('start', 0),
                               kwargs.get('end', 1000 * MINUTE), period, 10,
-                              replayer=record, step=step)
+                              replayer=record, step=step,
+                              target_percent=kwargs.get('target_percent', 100),
+                              entry_mode=kwargs.get('entry_mode', 'midpoint'))
         return result, calls
 
     def test_inclusive_body_wick_and_fvg_boundaries_for_all_periods(self):
@@ -33,13 +35,33 @@ class Only3AtrTest(unittest.TestCase):
                 self.assertEqual(result['atr_period'], period)
                 self.assertEqual(result['invalid'], 0)
                 self.assertEqual(len(result['orders']), 1)
-                self.assertEqual(calls, [(Decimal(108), Decimal(98), Decimal(110),
+                self.assertEqual(calls, [(Decimal(104), Decimal(98), Decimal(108),
                                          (period+2)*MINUTE, (period+12)*MINUTE)])
                 order = result['orders'][0]
                 self.assertEqual(order['body_c2'], 8)
                 self.assertEqual(order['upper_wick_c2'], 1)
                 self.assertEqual(order['lower_wick_c2'], 1)
                 self.assertEqual(order['fvg'], 4)
+
+    def test_atr_off_can_trade_first_setup_and_target_uses_gap_width_above_entry(self):
+        for percent, target in ((50, 106), (75, 107), (200, 112)):
+            with self.subTest(percent=percent):
+                result, calls = self.run_setup(self.sample()[-3:], period=None,
+                                               target_percent=percent)
+                self.assertEqual(result['warmup'], 0)
+                self.assertIsNone(result['orders'][0]['atr'])
+                self.assertEqual(calls[0][:3], (Decimal(104), Decimal(98), Decimal(target)))
+
+    def test_target_outside_sweep_bounds_is_rejected(self):
+        for percent in (49, 201):
+            with self.subTest(percent=percent), self.assertRaises(ValueError):
+                self.run_setup(self.sample(), target_percent=percent)
+
+    def test_third_low_entry_shifts_the_target_from_the_new_entry(self):
+        result, calls = self.run_setup(self.sample(), entry_mode='third-low', target_percent=75)
+        self.assertEqual(result['entry_mode'], 'third-low')
+        self.assertEqual(calls, [(Decimal(106), Decimal(98), Decimal(109),
+                                  12 * MINUTE, 22 * MINUTE)])
 
     def test_each_percentage_filter_rejects_a_violation(self):
         cases = [
@@ -106,10 +128,13 @@ class Only3AtrTest(unittest.TestCase):
         self.assertEqual(values, [2, 2])  # No invented previous-close jump across a gap.
 
     def test_signal_timeframe_and_expiration_units(self):
-        bars = [(t*5, *ohlc) for t, *ohlc in self.sample()]
-        result, calls = self.run_setup(bars, step=5*MINUTE)
-        self.assertEqual(len(result['orders']), 1)
-        self.assertEqual(calls[0][-2:], (60*MINUTE, 70*MINUTE))
+        for minutes in (1, 5, 15):
+            with self.subTest(minutes=minutes):
+                step = minutes * MINUTE
+                bars = [(t * minutes, *ohlc) for t, *ohlc in self.sample()]
+                result, calls = self.run_setup(bars, step=step)
+                self.assertEqual(len(result['orders']), 1)
+                self.assertEqual(calls[0][-2:], (12 * step, 22 * step))
 
     def test_completed_in_window_three_candles_required(self):
         bars = self.sample()
